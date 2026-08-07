@@ -4,6 +4,10 @@ from robocasa.utils.dataset_registry_utils import (
     get_ds_soup,
     add_cotraining_weights,
 )
+from robocasa.utils.skill_dataset_registry import (
+    build_skill_datasets,
+    build_skill_task_sets,
+)
 
 ATOMIC_TASK_DATASETS = OrderedDict(
     AdjustToasterOvenTemperature=dict(
@@ -2960,7 +2964,29 @@ TASK_SET_REGISTRY = dict(
     lifelong_learning_phase4=LIFELONG_LEARNING_TASKS["lifelong_learning_phase4"],
 )
 
+# Pick / place skill datasets (see robocasa/utils/skill_dataset_registry.py).
+#
+# Folded in *here*, after TASK_SET_REGISTRY has already materialised all_atomic_tasks and
+# all_tasks as lists, so no pre-existing task set or dataset soup changes. get_ds_meta does
+# a runtime lookup into ATOMIC_TASK_DATASETS, so it still finds these.
+SKILL_TASK_DATASETS = build_skill_datasets(ATOMIC_TASK_DATASETS)
+ATOMIC_TASK_DATASETS.update(SKILL_TASK_DATASETS)
+TASK_SET_REGISTRY.update(build_skill_task_sets(SKILL_TASK_DATASETS))
+
 DATASET_SOUP_REGISTRY = dict(
+    # pick / place skills, split out of the atomic PickPlace demos
+    pretrain_pick_skill=get_ds_soup(
+        split="pretrain", task_set="pick_skill", source="human"
+    ),
+    pretrain_place_skill=get_ds_soup(
+        split="pretrain", task_set="place_skill", source="human"
+    ),
+    target_pick_skill=get_ds_soup(
+        split="target", task_set="target_pick_skill", source="human"
+    ),
+    target_place_skill=get_ds_soup(
+        split="target", task_set="target_place_skill", source="human"
+    ),
     # all 50 target tasks
     target50=get_ds_soup(split="target", task_set="target50", source="human"),
     # target: atomic seen

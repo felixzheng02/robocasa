@@ -232,6 +232,25 @@ def save_extra_demo_info(dataset_dir: Path, hdf5_dataset, demo, demo_index):
         f.write(xml_bytes)
 
 
+def save_extra_demo_info_raw(
+    dataset_dir: Path, states, ep_meta, model_xml_gz_src: Path, demo_index: int
+):
+    """
+    Array-based twin of save_extra_demo_info, for writing extras when the source is another
+    lerobot dataset rather than an HDF5 file.
+
+    The model XML is copied byte for byte from model_xml_gz_src rather than round-tripped
+    through ElementTree, so the scene is guaranteed identical to the source episode's.
+    """
+    ep_dir = Path(dataset_dir) / "extras" / f"episode_{demo_index:06d}"
+    ep_dir.mkdir(parents=True, exist_ok=True)
+
+    np.savez_compressed(ep_dir / "states.npz", states=np.asarray(states))
+    with open(ep_dir / "ep_meta.json", "w") as f:
+        json.dump(ep_meta, f, indent=4)
+    shutil.copyfile(model_xml_gz_src, ep_dir / "model.xml.gz")
+
+
 def save_dataset_meta(dataset_dir: Path, hdf5_dataset) -> None:
     """
     Save dataset-level metadata from HDF5 dataset to JSON file. This information is
