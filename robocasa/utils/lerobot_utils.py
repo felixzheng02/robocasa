@@ -236,11 +236,46 @@ def save_extra_demo_info_raw(
     dataset_dir: Path, states, ep_meta, model_xml_gz_src: Path, demo_index: int
 ):
     """
-    Array-based twin of save_extra_demo_info, for writing extras when the source is another
-    lerobot dataset rather than an HDF5 file.
+    Write one episode's simulator extras when the source is another lerobot dataset.
 
-    The model XML is copied byte for byte from model_xml_gz_src rather than round-tripped
-    through ElementTree, so the scene is guaranteed identical to the source episode's.
+    The array-based twin of `save_extra_demo_info`, which reads from an HDF5 file. These
+    extras are what let a dataset be replayed later: without them an episode's exact scene
+    cannot be rebuilt, only re-sampled.
+
+    Inputs
+    ------
+    dataset_dir : Path
+        The output lerobot dataset directory. Its `extras/` sub-tree is created as needed.
+    states : array-like, `(T, D)`
+        The episode's flattened simulator states, one row per frame. `D` is scene-dependent
+        -- it varies with the object set, so it is not comparable across episodes. Converted
+        with `np.asarray`, so a list of per-frame arrays is fine.
+    ep_meta : dict
+        The episode metadata to store, already carrying whatever the caller added to it.
+        Serialised as JSON, so it must hold only JSON-safe values.
+    model_xml_gz_src : Path
+        The source episode's gzipped scene XML, copied rather than regenerated.
+    demo_index : int
+        The episode's index **in the output dataset**, which is not the source index when
+        some source episodes were rejected.
+
+    Outputs
+    -------
+    None
+        Writes three files into `extras/episode_<demo_index:06d>/`:
+        `states.npz` (compressed, under the key `states`), `ep_meta.json`, and `model.xml.gz`.
+
+    Procedure
+    ---------
+    1. Build the episode's extras directory from the output index, creating parents if needed.
+    2. Save the states as a compressed npz under the key `states`.
+    3. Write the episode metadata as indented JSON.
+    4. Copy the gzipped scene XML in unchanged.
+
+    Notes
+    -----
+    The model XML is copied byte for byte from `model_xml_gz_src` rather than round-tripped
+    through ElementTree, so the rebuilt scene is guaranteed identical to the source episode's.
     """
     ep_dir = Path(dataset_dir) / "extras" / f"episode_{demo_index:06d}"
     ep_dir.mkdir(parents=True, exist_ok=True)

@@ -21,27 +21,80 @@ import robocasa  # noqa: F401  (import registers the robocasa/* gym env ids)
 
 def create_env(split, env_name, seed=None):
     """
-    A RoboCasa kitchen env as a gym env.
+    Make one RoboCasa kitchen task as a gym env.
 
-    `split` selects the object-instance and scene split ("pretrain" / "target" / "all" /
-    None); `seed` seeds scene sampling, so the same seed reproduces the same layout and
-    object set. Callers that need results comparable across runs should pass one.
+    Inputs
+    ------
+    split : str or None
+        Which object-instance and scene split to draw from: `"pretrain"`, `"target"`,
+        `"all"`, or `None`. Pretrain and target use disjoint scenes and object instances, so
+        this is what keeps a target score meaningful.
+    env_name : str
+        A task class name such as `"PickPlaceCounterToCabinet"`, without the `robocasa/`
+        prefix -- this function adds it.
+    seed : int or None
+        Seeds scene sampling, so the same seed reproduces the same layout and object set.
+        Pass one whenever results must be comparable across runs or checkpoints.
+        `None` means a freshly sampled scene every call.
+
+    Outputs
+    -------
+    env : gymnasium.Env
+        The registered `robocasa/<env_name>` env, not yet reset. It is a wrapper stack, not
+        the robosuite env -- use `base_env` to reach the predicates underneath.
+
+    Procedure
+    ---------
+    1. Prefix the task name with `robocasa/` to form the registered gym id.
+    2. Call `gym.make` with the split and seed passed straight through.
+
+    Notes
+    -----
+    `MUJOCO_GL=egl` must be set in the environment for headless rendering. Without it this
+    call still succeeds and the failure appears later, at scene creation.
     """
     return gym.make(f"robocasa/{env_name}", split=split, seed=seed)
 
 
 def base_env(wrapper):
     """
-    Dig out the underlying robosuite Kitchen env, which owns the predicates.
+    Dig down through a gym wrapper stack to the robosuite Kitchen env that owns the predicates.
 
-    Accepts anything with a `.env` chain -- a raw gym env or a further wrapper around one.
+    Success checks, contact queries and object poses all live on the robosuite env, not on the
+    gym wrappers above it, so almost anything that inspects the simulation has to unwrap first.
 
-    Stops at the first object exposing `_check_success`. That is deliberate and not the
-    bare robosuite env: gymnasium's `Wrapper.__getattr__` refuses to forward names starting
-    with an underscore, so the gymnasium layers all peel away, while `RoboCasaGymEnv` has an
-    unrestricted forwarder and therefore answers for `_check_success`, `sim`, `robots`,
-    `objects`, `obj_body_id` and the rest. The returned object behaves as the Kitchen env
-    for every attribute callers use.
+    Inputs
+    ------
+    wrapper : object
+        Anything with a `.env` or `.unwrapped` chain leading to a Kitchen env -- the env from
+        `create_env`, a further wrapper around it, or the Kitchen env itself.
+
+    Outputs
+    -------
+    env : robosuite Kitchen env (or a transparent forwarder to one)
+        The first object in the chain exposing `_check_success`. Behaves as the Kitchen env
+        for every attribute callers use: `_check_success`, `sim`, `robots`, `objects`,
+        `obj_body_id` and the rest.
+
+    Raises
+    ------
+    RuntimeError
+        If the chain runs out before anything exposes `_check_success`.
+
+    Procedure
+    ---------
+    1. Step one level in if the input has an `.env` attribute, otherwise start where we are.
+    2. While the current object has no `_check_success`, descend one level:
+       prefer `.env`, then fall back to `.unwrapped` when that actually moves.
+    3. Raise `RuntimeError` if neither is available and we still have not found it.
+    4. Return the first object that answers for `_check_success`.
+
+    Notes
+    -----
+    Stopping at `_check_success` rather than at the bare robosuite env is deliberate.
+    Gymnasium's `Wrapper.__getattr__` refuses to forward names starting with an underscore,
+    so every gymnasium layer peels away, while `RoboCasaGymEnv` has an unrestricted forwarder
+    and therefore answers for the underscore-prefixed predicates itself.
     """
     env = wrapper.env if hasattr(wrapper, "env") else wrapper
     while not hasattr(env, "_check_success"):
