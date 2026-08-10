@@ -989,6 +989,14 @@ except ImportError:
         "WARNING: mimicgen environments not imported since mimicgen is not installed!"
     )
 
+# Tasks written for this workspace's agentic pipeline, not part of upstream RoboCasa.
+# Must be imported before the gym wrapper below: robosuite's metaclass registers a class in
+# REGISTERED_ENVS at definition time, and gym_wrapper iterates that set at import to mint the
+# `robocasa/<Task>` gym ids.
+from robocasa.environments.kitchen.composite.agentic_tests.open_cabinet_and_stow import (
+    OpenCabinetAndStow,
+)
+
 from robocasa.environments import ALL_KITCHEN_ENVIRONMENTS
 
 # for gym environment compatibility
