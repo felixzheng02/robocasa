@@ -73,16 +73,29 @@ class OpenCabinetAndStow(Kitchen):
         """
         Get the episode metadata, including the language description of the task.
 
-        The two sentences are the two skills, in order, phrased as the atomic tasks phrase
-        them: "Open the cabinet door." from `OpenCabinet`, and the pick-and-place sentence
-        from `PickPlaceCounterToCabinet`.
+        This string is the *only* source of the task text the VLM planner and monitor see:
+        it travels `lang` -> `annotation.human.task_description` -> `env_server` -> both
+        prompts. It does **not** reach the VLA, whose per-skill instructions come from
+        `modules/vlm_planning/skills.py`, and it does not reach `_check_success`. So the
+        wording is free to change -- deliberately so, since what the planner is asked to
+        decompose is a knob of the experiment, not a fact about the scene. The flip side:
+        nothing checks that the text and the success predicate still describe the same task.
+
+        Two constraints on any rewording:
+
+        1. It must name the sampled object. Otherwise the planner has nothing to bind its
+           object argument to, and `verify_task_env.py` fails the seed on `lang_names_obj`.
+           Hence the f-string -- without the prefix the placeholder ships literally.
+        2. It must stay under 256 characters and inside
+           `gym_wrapper.ALLOWED_LANGUAGE_CHARSET` (no `-`, `"`, `/`, `;`), which the
+           observation space declares but nothing enforces.
+
+        A sentence about opening the cabinet is optional here. `go_no_go_vla.py` drops one
+        if present and uses the rest as its place-phase instruction.
         """
         ep_meta = super().get_ep_meta()
         obj_lang = self.get_obj_lang()
-        ep_meta["lang"] = (
-            "Open the cabinet. "
-            f"Then pick the {obj_lang} from the counter and place it in the cabinet."
-        )
+        ep_meta["lang"] = f"Place the {obj_lang} on the counter into cabinet."
         return ep_meta
 
     def _setup_scene(self):
