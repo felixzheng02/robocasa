@@ -242,6 +242,47 @@ class DLSIKSolver:
 
         return False, q
 
+    def solve(self, pos, mat, accept=None):
+        """
+        Solve for a joint configuration placing the site at a pose.
+
+        Inputs
+        ------
+        pos : np.ndarray, `(3,)`
+            Target site position, world frame.
+        mat : np.ndarray, `(3, 3)`
+            Target site orientation, world frame.
+        accept : callable or None
+            Extra condition a solution must satisfy, `accept(q) -> bool`. Solving alone only
+            places the *site*; the rest of the arm can end up anywhere, including inside a
+            counter. Pass a collision check here when the configuration itself has to be
+            usable. `None` accepts the first converged solution.
+
+        Outputs
+        -------
+        ok : bool
+            True if an attempt converged inside both tolerances *and* satisfied `accept`.
+        q : np.ndarray, `(7,)`
+            The configuration reached. Meaningful only when `ok`; returned regardless so a
+            caller can inspect a failure.
+
+        Procedure
+        ---------
+        1. Try from the arm's current configuration, the cheapest seed and the one most
+           likely to succeed for nearby targets.
+        2. Retry from random configurations inside the joint limits until `restarts` is
+           spent, returning the first solution that converges and is accepted.
+        """
+        seed_q = np.array(self.live.qpos[self.qadr], dtype=float)
+        seeds = [seed_q] + [self.rng.uniform(self.limits[:, 0], self.limits[:, 1])
+                            for _ in range(self.restarts)]
+        q = seed_q
+        for q0 in seeds:
+            ok, q = self._attempt(q0, pos, mat)
+            if ok and (accept is None or accept(q)):
+                return True, q
+        return False, q
+
     def reachable(self, pos, mat):
         """
         Decide whether the arm can place the site at this pose without moving the base.
@@ -260,17 +301,6 @@ class DLSIKSolver:
 
         Procedure
         ---------
-        1. Try once from the arm's current configuration, which is the cheapest seed and the
-           one most likely to succeed for nearby targets.
-        2. Retry from random configurations inside the joint limits until `restarts` is spent.
+        1. Defer to `solve` and discard the configuration it found.
         """
-        seed_q = np.array(self.live.qpos[self.qadr], dtype=float)
-        ok, _ = self._attempt(seed_q, pos, mat)
-        if ok:
-            return True
-        for _ in range(self.restarts):
-            q0 = self.rng.uniform(self.limits[:, 0], self.limits[:, 1])
-            ok, _ = self._attempt(q0, pos, mat)
-            if ok:
-                return True
-        return False
+        return self.solve(pos, mat)[0]

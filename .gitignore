@@ -172,3 +172,4 @@ robocasa/scripts/taskgen/task_prompting/outputs/
 *.mp4
 *.json
 *.npz
+*.jpg
